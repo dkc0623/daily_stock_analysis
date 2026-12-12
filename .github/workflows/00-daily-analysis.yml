@@ -1,10 +1,14 @@
 name: 每日股票分析
 
+# ===== 改造新增：允许把报告站点推送到 gh-pages 分支 =====
+permissions:
+  contents: write
+
 on:
   # 定时触发 - 每天北京时间 18:00 (UTC 10:00)
   schedule:
     - cron: '0 10 * * 1-5'     # 周一到周五，UTC 10:00 = 北京时间 18:00
-  
+
   # 手动触发
   workflow_dispatch:
     inputs:
@@ -22,6 +26,12 @@ on:
         required: false
         default: false
         type: boolean
+      # ===== 改造新增：手机上手动指定要分析的股票代码 =====
+      stocks:
+        description: '临时指定股票代码（逗号分隔，如 600519,000858）；留空则用默认自选股'
+        required: false
+        default: ''
+        type: string
 
 # 并发控制：同一时间只运行一个分析任务
 concurrency:
@@ -485,10 +495,15 @@ jobs:
           
         run: |
           # 解析自选股配置：
+          # 0. 改造新增：手动触发时用户临时输入的股票代码（优先级最高）
           # 1. Repository/Environment secrets 或 Repository variables（STOCK_LIST_CONFIG）
           # 2. 同名 Environment variables 注入的 runner 环境变量（STOCK_LIST）
           # 3. 最小默认值
-          if [ -n "${STOCK_LIST_CONFIG:-}" ]; then
+          INPUT_STOCKS="${{ github.event.inputs.stocks }}"
+          if [ -n "$INPUT_STOCKS" ]; then
+            export STOCK_LIST="$INPUT_STOCKS"
+            echo "📌 使用手动输入的股票代码: $STOCK_LIST"
+          elif [ -n "${STOCK_LIST_CONFIG:-}" ]; then
             export STOCK_LIST="$STOCK_LIST_CONFIG"
           elif [ -z "${STOCK_LIST:-}" ]; then
             export STOCK_LIST="600519"
@@ -613,6 +628,32 @@ jobs:
             logs/
           retention-days: 30
       
+      # ===== 改造新增：把报告转成网页并发布到 GitHub Pages =====
+      - name: 构建报告网页（保留历史）
+        if: always()
+        run: |
+          if [ ! -d reports ] || [ -z "$(ls -A reports 2>/dev/null)" ]; then
+            echo "⚠️ 本次没有生成报告，跳过网页构建"
+            exit 0
+          fi
+          # 拉取 gh-pages 分支上已有的历史报告，避免新报告覆盖旧的
+          git fetch origin gh-pages 2>/dev/null || true
+          mkdir -p .pages-archive
+          if git show-ref --verify --quiet refs/remotes/origin/gh-pages; then
+            git archive origin/gh-pages reports 2>/dev/null | tar -x -C .pages-archive || true
+            echo "✅ 已恢复历史报告"
+          fi
+          pip install markdown -q
+          python build_pages.py
+
+      - name: 发布到 GitHub Pages
+        if: always()
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./site
+          publish_branch: gh-pages
+
       - name: 显示运行结果
         if: always()
         run: |

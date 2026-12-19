@@ -632,10 +632,6 @@ jobs:
       - name: 构建报告网页（保留历史）
         if: always()
         run: |
-          if [ ! -d reports ] || [ -z "$(ls -A reports 2>/dev/null)" ]; then
-            echo "⚠️ 本次没有生成报告，跳过网页构建"
-            exit 0
-          fi
           # 拉取 gh-pages 分支上已有的历史报告，避免新报告覆盖旧的
           git fetch origin gh-pages 2>/dev/null || true
           mkdir -p .pages-archive
@@ -643,16 +639,22 @@ jobs:
             git archive origin/gh-pages reports 2>/dev/null | tar -x -C .pages-archive || true
             echo "✅ 已恢复历史报告"
           fi
+          # 即使本次没有新报告，也继续生成站点（保留历史报告 + 首页），
+          # 确保 site/ 一定存在，避免后续发布步骤因空目录误判为首次部署而失败
+          if [ ! -d reports ] || [ -z "$(ls -A reports 2>/dev/null)" ]; then
+            echo "⚠️ 本次没有生成报告，仅用历史报告重建站点"
+          fi
           pip install markdown -q
           python build_pages.py
 
       - name: 发布到 GitHub Pages
-        if: always()
+        if: always() && hashFiles('site/index.html') != ''
         uses: peaceiris/actions-gh-pages@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_dir: ./site
           publish_branch: gh-pages
+          force: true
 
       - name: 显示运行结果
         if: always()

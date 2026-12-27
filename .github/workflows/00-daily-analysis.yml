@@ -654,7 +654,6 @@ jobs:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_dir: ./site
           publish_branch: gh-pages
-          force: true
 
       - name: 显示运行结果
         if: always()

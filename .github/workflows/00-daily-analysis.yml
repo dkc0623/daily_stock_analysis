@@ -5,9 +5,9 @@ permissions:
   contents: write
 
 on:
-  # 定时触发 - 每天北京时间 18:00 (UTC 10:00)
+  # 定时触发 - 每天北京时间 16:00 (UTC 08:00)，提前留出延迟缓冲，避免 GitHub 排队跨到次日被判非交易日
   schedule:
-    - cron: '0 10 * * 1-5'     # 周一到周五，UTC 10:00 = 北京时间 18:00
+    - cron: '0 8 * * 1-5'      # 周一到周五，UTC 08:00 = 北京时间 16:00
 
   # 手动触发
   workflow_dispatch:
